@@ -84,7 +84,7 @@ button.go{width:100%;padding:15px;border:0;border-radius:12px;background:var(--p
 </div>
 <div class="card">
   <label>DP (Rp) — kosongkan jika belum ada</label>
-  <input id="dp" type="number" inputmode="numeric" placeholder="0">
+  <input id="dp" type="text" inputmode="numeric" autocomplete="off" placeholder="0">
 </div>
 <div class="card"><label class="sw"><span>Tampilkan Payment Information<small>Judul + info bank &amp; rekening di kiri bawah</small></span><input type="checkbox" id="payOn" checked><span class="tg"></span></label></div>
 <div class="card sum">
@@ -117,6 +117,14 @@ const BULAN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus',
 const num=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const rp=n=>'Rp.'+num(n);
 const qfmt=q=>String(q).replace('.',',');
+const pq=v=>parseFloat(String(v).replace(',','.'));
+const pp=v=>parseFloat(String(v).replace(/[^\d]/g,''));
+document.addEventListener('input',e=>{
+  const t=e.target,c=t.classList;
+  if(!c)return;
+  if(c.contains('p')||t.id==='dp'){const v=t.value.replace(/[^\d]/g,'');if(v!==t.value)t.value=v;}
+  else if(c.contains('q')){const v=t.value.replace(/[^\d.,]/g,'');if(v!==t.value)t.value=v;}
+});
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 function fmtDate(s){if(!s)return'';const [y,m,d]=s.split('-').map(Number);const dt=new Date(y,m-1,d);return HARI[dt.getDay()]+', '+String(d).padStart(2,'0')+' '+BULAN[m-1]+' '+y;}
 const HK='abis_history',CK='abis_inv_counter',MAXROWS=12,MAXHIST=100;
@@ -146,9 +154,9 @@ function addItem(v){
   const el=document.createElement('div');el.className='item';
   el.innerHTML='<div class="ih"><span class="grip" title="Tahan lalu geser">⠿</span><b class="no"></b><button class="x" type="button" aria-label="Hapus">×</button></div>'+
   '<label>Deskripsi</label><input class="d" placeholder="Spanduk 6*2" autocomplete="off">'+
-  '<div class="row"><div><label>Qty</label><input class="q" type="number" inputmode="decimal" placeholder="1"></div>'+
+  '<div class="row"><div><label>Qty</label><input class="q" type="text" inputmode="decimal" autocomplete="off" placeholder="1"></div>'+
   '<div><label>Satuan (boleh kosong)</label><input class="u" autocomplete="off"></div></div>'+
-  '<label>Harga satuan (Rp)</label><input class="p" type="number" inputmode="numeric" placeholder="240000">'+
+  '<label>Harga satuan (Rp)</label><input class="p" type="text" inputmode="numeric" autocomplete="off" placeholder="240000">'+
   '<div class="sub">Total item: <b class="st">Rp.0</b></div>';
   el.querySelector('.d').value=v.d||'';
   el.querySelector('.q').value=v.q!=null?v.q:'';
@@ -182,12 +190,12 @@ function startDrag(e,el){
 }
 function getItems(){
   return [...document.querySelectorAll('.item')].map(e=>{
-    const qv=parseFloat(e.querySelector('.q').value);
-    return {d:e.querySelector('.d').value.trim(),q:isNaN(qv)||qv<=0?1:qv,u:e.querySelector('.u').value.trim(),p:parseFloat(e.querySelector('.p').value)||0,raw:e.querySelector('.d').value.trim()||e.querySelector('.p').value};
+    const qv=pq(e.querySelector('.q').value);
+    return {d:e.querySelector('.d').value.trim(),q:isNaN(qv)||qv<=0?1:qv,u:e.querySelector('.u').value.trim(),p:pp(e.querySelector('.p').value)||0,raw:e.querySelector('.d').value.trim()||e.querySelector('.p').value};
   }).filter(i=>i.raw).map(({d,q,u,p})=>({d,q,u,p}));
 }
 function collect(){
-  return {cust:$('cust').value.trim(),dOrder:$('dOrder').value,dInv:$('dInv').value,inv:$('inv').value.trim(),dp:parseFloat($('dp').value)||0,items:getItems(),pay:$('payOn').checked};
+  return {cust:$('cust').value.trim(),dOrder:$('dOrder').value,dInv:$('dInv').value,inv:$('inv').value.trim(),dp:pp($('dp').value)||0,items:getItems(),pay:$('payOn').checked};
 }
 function totals(d){
   const total=d.items.reduce((s,i)=>s+i.q*i.p,0);
@@ -196,15 +204,15 @@ function totals(d){
 function calc(){
   renumber();
   document.querySelectorAll('.item').forEach(e=>{
-    const qv=parseFloat(e.querySelector('.q').value),q=isNaN(qv)||qv<=0?1:qv;
-    e.querySelector('.st').textContent=rp(q*(parseFloat(e.querySelector('.p').value)||0));
+    const qv=pq(e.querySelector('.q').value),q=isNaN(qv)||qv<=0?1:qv;
+    e.querySelector('.st').textContent=rp(q*(pp(e.querySelector('.p').value)||0));
   });
   const t=totals(collect());
   $('sTotal').textContent=rp(t.total);$('sDp').textContent=rp(t.dp);$('sSisa').textContent=rp(t.sisa);
 }
 $('dp').addEventListener('input',calc);$('addBtn').onclick=()=>addItem();
-try{if(localStorage.getItem('abis_pay')==='0')$('payOn').checked=false;}catch(e){}
-$('payOn').addEventListener('change',()=>{try{localStorage.setItem('abis_pay',$('payOn').checked?'1':'0');}catch(e){}});
+try{localStorage.removeItem('abis_pay');}catch(e){}
+
 
 function setBanner(t){const b=$('banner');if(!t){b.hidden=true;return;}$('bannerTx').textContent=t;b.hidden=false;}
 function newNota(){
@@ -236,6 +244,22 @@ function buildPDF(data){
     if(maxW){while(doc.getTextWidth(t)>maxW*K&&s>size*K*0.55){s-=0.25;doc.setFontSize(s);}}
     doc.text(t,x*K,y*K,{align:align||'left'});
   }
+  function TW(t,x,y,f,size,col,align,maxW){
+    if(!t)return;
+    let s=size,res=null;
+    for(;s>=size*0.55;s-=0.5){
+      doc.setFont(FN[f],'normal');doc.setFontSize(s*K);
+      const w=z=>doc.getTextWidth(z)/K;
+      if(w(t)<=maxW){res=[t];break;}
+      const wd=t.split(' ');let best=null,bm=1e9;
+      for(let k=1;k<wd.length;k++){const a=wd.slice(0,k).join(' '),b=wd.slice(k).join(' '),m=Math.max(w(a),w(b));if(m<=maxW&&m<bm){bm=m;best=[a,b];}}
+      if(best){res=best;break;}
+    }
+    if(!res){res=[t];s=size*0.55;}
+    if(res.length===1){T(res[0],x,y,f,s,col,align,0);return;}
+    const b1=y-18*s/28.2,lead=26*s/28.2;
+    T(res[0],x,b1,f,s,col,align,0);T(res[1],x,b1+lead,f,s,col,align,0);
+  }
   T(data.cust,A.name,429,'B',49.5,BLACK,'left',930);
   T(fmtDate(data.dOrder),A.date,485,'M',28.8,BLACK,'left',520);
   T(data.inv,A.inv,527,'M',28.8,BLACK,'left',520);
@@ -253,11 +277,17 @@ function buildPDF(data){
     }
   });
   doc.setDrawColor(205,207,211);doc.setLineWidth(2.4*K);
-  [779,960,1258].forEach(x=>doc.line(x*K,713*K,x*K,last*K));
+  doc.setFont(FN.R,'normal');doc.setFontSize(28.2*K);
+  const qtxt=items.map(it=>'x'+qfmt(it.q)+(it.u?' '+it.u:''));
+  const qw=Math.max(0,...qtxt.map(s=>doc.getTextWidth(s)/K));
+  const pw=Math.max(0,...items.map(it=>doc.getTextWidth(rp(it.p)+',-')/K));
+  const half=Math.min(Math.max(90.5,(qw+28)/2),171,A.up-pw-12-A.qty);
+  const dL=Math.min(779,A.qty-half),dR=Math.max(960,A.qty+half);
+  [dL,dR,1258].forEach(x=>doc.line(x*K,713*K,x*K,last*K));
   items.forEach((it,i)=>{
     const y=BASE+i*PITCH;
-    T(it.d,A.desc,y,'R',28.2,BLACK,'left',600);
-    T('x'+qfmt(it.q)+(it.u?' '+it.u:''),A.qty,y,'R',28.2,BLACK,'center',150);
+    T(it.d,A.desc,y,'R',28.2,BLACK,'left',Math.min(600,dL-20-A.desc));
+    T('x'+qfmt(it.q)+(it.u?' '+it.u:''),A.qty,y,'R',28.2,BLACK,'center',dR-dL-24);
     T(rp(it.p)+',-',A.up,y,'R',28.2,BLACK,'right',270);
     T(rp(it.q*it.p)+',-',A.tot,y,'R',28.2,BLACK,'right',230);
   });
